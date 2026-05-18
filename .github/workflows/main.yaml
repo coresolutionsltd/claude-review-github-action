@@ -1,0 +1,36 @@
+name: Main
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    uses: ./.github/workflows/lint.yaml
+
+  unit-test:
+    name: unit-test
+    needs:
+      - lint
+    uses: ./.github/workflows/unit-tests.yaml
+
+  release:
+    name: release
+    needs:
+      - unit-test
+    uses: ./.github/workflows/release.yaml
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    secrets: inherit
