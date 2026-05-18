@@ -1,0 +1,27 @@
+{
+  "name": "claude-review-github-action",
+  "version": "0.0.0-development",
+  "private": true,
+  "description": "GitHub Action that runs a Claude-powered PR review with a sticky summary comment and dismiss-and-resubmit inline review.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run clean && tsc --project tsconfig.json && ncc build build/main.js -o dist/main && ncc build build/preflight.js -o dist/preflight && mkdir -p dist/prompt && cp src/prompt/claude-review.md dist/prompt/claude-review.md",
+    "clean": "rm -rf build dist .vitest coverage",
+    "lint:types": "tsc --project tsconfig.json --noEmit && tsc --project tsconfig.test.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify:dist": "bash scripts/verify-dist-clean.sh"
+  },
+  "dependencies": {
+    "@actions/core": "^1.11.1",
+    "@actions/github": "^6.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "@vercel/ncc": "^0.38.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
+}
