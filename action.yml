@@ -1,0 +1,121 @@
+name: Claude PR Review
+description: Runs a Claude-powered PR review with a single sticky summary comment and a dismiss-and-resubmit inline review.
+
+branding:
+  icon: message-square
+  color: purple
+
+inputs:
+  claude-code-oauth-token:
+    description: >-
+      OAuth token from `claude setup-token`. Uses your Claude Pro/Max subscription quota.
+      Required if `anthropic-api-key` is not provided.
+    required: false
+    default: ''
+  anthropic-api-key:
+    description: >-
+      Anthropic API key (paid per-token). Required if `claude-code-oauth-token` is not provided.
+    required: false
+    default: ''
+  model:
+    description: Claude model to use for the review.
+    required: false
+    default: claude-sonnet-4-6
+  max-turns:
+    description: Maximum tool-use turns Claude may take while reviewing.
+    required: false
+    default: '15'
+  review-instructions-path:
+    description: >-
+      Path within the consuming repository to optional repo-specific review guidance.
+      Edit this file in your repo to extend the default review brief; missing files are tolerated.
+    required: false
+    default: .github/claude-review.md
+  comment-identifier:
+    description: >-
+      Marker prefix used to identify this action's sticky summary comment and submitted PR review
+      so re-runs update in place rather than creating new comments.
+    required: false
+    default: kupe-claude-review
+  output-file:
+    description: >-
+      Path (relative to the repository workspace) where Claude writes its structured review JSON.
+      Read back by the post step.
+    required: false
+    default: .claude-review-output.json
+
+outputs:
+  verdict:
+    description: APPROVE, COMMENT, or REQUEST_CHANGES.
+    value: ${{ steps.post.outputs.verdict }}
+  verdict-reason:
+    description: Short reason for the verdict.
+    value: ${{ steps.post.outputs.verdict-reason }}
+  critical-count:
+    description: Number of critical findings.
+    value: ${{ steps.post.outputs.critical-count }}
+  suggestion-count:
+    description: Number of suggestion findings.
+    value: ${{ steps.post.outputs.suggestion-count }}
+  nit-count:
+    description: Number of nit findings.
+    value: ${{ steps.post.outputs.nit-count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Preflight
+      id: preflight
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/dist/preflight/index.js"
+      env:
+        INPUT_CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs['claude-code-oauth-token'] }}
+        INPUT_ANTHROPIC_API_KEY: ${{ inputs['anthropic-api-key'] }}
+        INPUT_MODEL: ${{ inputs.model }}
+        INPUT_MAX_TURNS: ${{ inputs['max-turns'] }}
+        INPUT_REVIEW_INSTRUCTIONS_PATH: ${{ inputs['review-instructions-path'] }}
+        INPUT_COMMENT_IDENTIFIER: ${{ inputs['comment-identifier'] }}
+        INPUT_OUTPUT_FILE: ${{ inputs['output-file'] }}
+
+    - name: Run Claude review
+      uses: anthropics/claude-code-action@51ea8ea73a139f2a74ff649e3092c25a904aed7e # v1.0.123
+      with:
+        claude_code_oauth_token: ${{ inputs['claude-code-oauth-token'] }}
+        anthropic_api_key: ${{ inputs['anthropic-api-key'] }}
+        track_progress: 'false'
+        use_sticky_comment: 'false'
+        prompt: |
+          Review the current pull request as a thoughtful senior engineering reviewer.
+
+          1. Read the default review brief shipped with this action:
+             ${{ github.action_path }}/dist/prompt/claude-review.md
+
+          2. Read the repo-specific override at this path if it exists, and apply it on top of
+             the default brief. The repo-specific guidance wins on conflict. If the file does
+             not exist, skip this step (it is optional):
+             ${{ steps.preflight.outputs.review-instructions-path }}
+
+          3. Read CLAUDE.md at the repo root if it exists, for general project conventions.
+
+          4. Review the pull request diff according to the brief.
+
+          5. Write your structured review JSON to this path in the repository workspace:
+             ${{ steps.preflight.outputs.output-file }}
+
+          Do not post any comments to GitHub yourself. Comment delivery is handled by the
+          workflow after you finish.
+        claude_args: --model ${{ steps.preflight.outputs.model }} --max-turns ${{ steps.preflight.outputs.max-turns }}
+
+    - name: Post review
+      id: post
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/dist/main/index.js"
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        INPUT_CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs['claude-code-oauth-token'] }}
+        INPUT_ANTHROPIC_API_KEY: ${{ inputs['anthropic-api-key'] }}
+        INPUT_MODEL: ${{ inputs.model }}
+        INPUT_MAX_TURNS: ${{ inputs['max-turns'] }}
+        INPUT_REVIEW_INSTRUCTIONS_PATH: ${{ inputs['review-instructions-path'] }}
+        INPUT_COMMENT_IDENTIFIER: ${{ inputs['comment-identifier'] }}
+        INPUT_OUTPUT_FILE: ${{ inputs['output-file'] }}
